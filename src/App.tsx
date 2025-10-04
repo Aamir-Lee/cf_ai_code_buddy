@@ -1,57 +1,145 @@
 import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import cloudflareLogo from './assets/Cloudflare_Logo.svg'
 import './App.css'
 
+interface Message {
+  id: number
+  text: string
+  sender: 'user' | 'ai'
+  timestamp: Date
+}
+
 function App() {
-  const [count, setCount] = useState(0)
-  const [name, setName] = useState('unknown')
+  const [message, setMessage] = useState('')
+  const [messages, setMessages] = useState<Message[]>([])
+  const [isLoading, setIsLoading] = useState(false)
+
+  const handleChat = async () => {
+    if (!message.trim()) return
+
+    const userMessage: Message = {
+      id: Date.now(),
+      text: message,
+      sender: 'user',
+      timestamp: new Date()
+    }
+
+    setMessages(prev => [...prev, userMessage])
+    setMessage('')
+    setIsLoading(true)
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ message }),
+      })
+
+      if (!res.ok) {
+        throw new Error(`HTTP error! Status: ${res.status}`)
+      }
+
+      const data = (await res.json()) as { reply: string }
+      
+      const aiMessage: Message = {
+        id: Date.now() + 1,
+        text: data.reply,
+        sender: 'ai',
+        timestamp: new Date()
+      }
+
+      setMessages(prev => [...prev, aiMessage])
+    } catch (err) {
+      console.error(err)
+      const errorMessage: Message = {
+        id: Date.now() + 1,
+        text: '⚠️ Error talking to AI. Please try again.',
+        sender: 'ai',
+        timestamp: new Date()
+      }
+      setMessages(prev => [...prev, errorMessage])
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      handleChat()
+    }
+  }
 
   return (
-    <>
-      <div>
-        <a href='https://vite.dev' target='_blank'>
-          <img src={viteLogo} className='logo' alt='Vite logo' />
-        </a>
-        <a href='https://react.dev' target='_blank'>
-          <img src={reactLogo} className='logo react' alt='React logo' />
-        </a>
-        <a href='https://workers.cloudflare.com/' target='_blank'>
-          <img src={cloudflareLogo} className='logo cloudflare' alt='Cloudflare logo' />
-        </a>
+    <div className="app">
+      <div className="chat-container">
+        <div className="chat-header">
+          <h1>🤖 CodeBuddy</h1>
+          <p>Your AI coding assistant with memory</p>
+        </div>
+
+        <div className="messages-container">
+          {messages.length === 0 ? (
+            <div className="welcome-message">
+              <p>👋 Hi! I'm CodeBuddy, your coding assistant.</p>
+              <p>I can help you with programming questions, code reviews, and more!</p>
+              <p>What would you like to know?</p>
+            </div>
+          ) : (
+            messages.map((msg) => (
+              <div key={msg.id} className={`message ${msg.sender}`}>
+                <div className="message-content">
+                  <div className="message-text">{msg.text}</div>
+                  <div className="message-time">
+                    {msg.timestamp.toLocaleTimeString()}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+          
+          {isLoading && (
+            <div className="message ai">
+              <div className="message-content">
+                <div className="typing-indicator">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="input-container">
+          <div className="input-wrapper">
+            <textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              onKeyPress={handleKeyPress}
+              placeholder="Ask CodeBuddy anything..."
+              rows={1}
+              disabled={isLoading}
+            />
+            <button 
+              onClick={handleChat}
+              disabled={isLoading || !message.trim()}
+              className="send-button"
+            >
+              {isLoading ? (
+                <div className="spinner"></div>
+              ) : (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <line x1="22" y1="2" x2="11" y2="13"></line>
+                  <polygon points="22,2 15,22 11,13 2,9"></polygon>
+                </svg>
+              )}
+            </button>
+          </div>
+        </div>
       </div>
-      <h1>Vite + React + Cloudflare</h1>
-      <div className='card'>
-        <button
-          onClick={() => setCount((count) => count + 1)}
-          aria-label='increment'
-        >
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
-        </p>
-      </div>
-      <div className='card'>
-        <button
-          onClick={() => {
-            fetch('/api/')
-              .then((res) => res.json() as Promise<{ name: string }>)
-              .then((data) => setName(data.name))
-          }}
-          aria-label='get name'
-        >
-          Name from API is: {name}
-        </button>
-        <p>
-          Edit <code>worker/index.ts</code> to change the name
-        </p>
-      </div>
-      <p className='read-the-docs'>
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
+    </div>
   )
 }
 
